@@ -49,3 +49,22 @@ void configureMounts() {
         _exit(1);
     }
 }
+
+// create the happy baby shell that we will be commanding through. 
+void executeShell() {
+    char* args[] = {
+        const_cast<char*>("/bin/bash"),
+        nullptr
+    };
+    // env variables available inside the bash shell, we can add more if we want to.
+    char* env[] = {
+        const_cast<char*>("PATH=/usr/bin:/bin"),
+        const_cast<char*>("TERM=xterm"),
+        nullptr
+    };
+
+    execve("/bin/bash", args, env);
+
+    perror("execve");
+    _exit(1);
+}
