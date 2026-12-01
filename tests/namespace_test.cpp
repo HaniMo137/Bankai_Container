@@ -3,7 +3,11 @@
 #include <sys/wait.h>
 #include <cstdio>
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 2) {
+        std::fprintf(stderr, "Usage: %s [rootfs-directory]\n", argv[0]);
+        return 1;
+    }
     int fd[2];
 
     if (pipe(fd) == -1) {
@@ -12,6 +16,9 @@ int main() {
     }
 
     ContainerArgs args{"bankai-test", fd[0], fd[1]};
+
+    if (argc == 2)
+        args.rootfs = argv[1];
 
     pid_t pid = createContainer(args);
 

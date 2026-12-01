@@ -13,8 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Download Alpine rootfs
+        run: sudo bash scripts/download_alpine.sh
+
       - name: Configure
-        run: cmake -S . -B build
+        run: cmake -S . -B build -DBANKAI_ALPINE_ROOTFS="$GITHUB_WORKSPACE/rootfs/alpine"
 
       - name: Compile
         run: cmake --build build
