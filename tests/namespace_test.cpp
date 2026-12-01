@@ -1,0 +1,40 @@
+#include "namespaces.hpp"
+#include <unistd.h>
+#include <sys/wait.h>
+#include <cstdio>
+
+int main() {
+    int fd[2];
+
+    if (pipe(fd) == -1) {
+        perror("pipe");
+        return 1;
+    }
+
+    ContainerArgs args{"bankai-test", fd[0], fd[1]};
+
+    pid_t pid = createContainer(args);
+
+    if (pid == -1) {
+        close(fd[0]);
+        close(fd[1]);
+        return 1;
+    }
+
+    close(fd[0]);
+
+    if (write(fd[1], "1", 1) != 1) {
+        close(fd[1]);
+        waitpid(pid, nullptr, 0);
+        return 1;
+    }
+
+    close(fd[1]);
+
+    int status;
+
+    if (waitpid(pid, &status, 0) == -1)
+        return 1;
+
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
