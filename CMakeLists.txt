@@ -17,4 +17,10 @@ target_link_libraries(namespace_test PRIVATE namespaces)
 
 enable_testing()
 
-add_test(NAME namespace_test COMMAND namespace_test)
+add_test(
+    NAME namespace_test
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_namespaces.sh
+                 $<TARGET_FILE:namespace_test>
+)
+
+set_tests_properties(namespace_test PROPERTIES TIMEOUT 15)
