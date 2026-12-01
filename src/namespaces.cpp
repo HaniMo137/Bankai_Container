@@ -3,6 +3,37 @@
 #include <cstdio>
 #include <unistd.h>
 #include <sys/mount.h>
+#include <sched.h>
+#include <signal.h>
+
+
+constexpr int STACK_SIZE = 1024 * 1024;
+alignas(16) static char childStack[STACK_SIZE];
+
+// cloning the child process here. 
+
+pid_t createContainer(ContainerArgs& args) {
+    int flags = CLONE_NEWPID
+              | CLONE_NEWUTS
+              | CLONE_NEWNS
+              | SIGCHLD;
+
+    pid_t pid = clone(
+        containerMain,
+        childStack + STACK_SIZE,
+        flags,
+        &args
+    );
+
+    if (pid == -1)
+        perror("clone");
+
+    return pid;
+}
+
+
+
+
 
 
 int containerMain(void* arg) {
