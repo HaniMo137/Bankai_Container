@@ -1,0 +1,26 @@
+name: Bankai Namespace Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  namespace-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Alpine rootfs
+        run: sudo bash scripts/download_alpine.sh
+
+      - name: Configure
+        run: cmake -S . -B build -DBANKAI_ALPINE_ROOTFS="$GITHUB_WORKSPACE/rootfs/alpine"
+
+      - name: Compile
+        run: cmake --build build
+
+      - name: Test
+        run: sudo ctest --test-dir build --output-on-failure

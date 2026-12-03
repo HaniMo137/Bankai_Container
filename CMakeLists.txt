@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(Bankai LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_compile_options(-Wall -Wextra)
+
+add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
+
+target_include_directories(namespaces PUBLIC include)
+
+add_executable(namespace_test tests/namespace_test.cpp)
+
+target_link_libraries(namespace_test PRIVATE namespaces)
+
+enable_testing()
+
+add_test(
+    NAME namespace_test
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_namespaces.sh
+                 $<TARGET_FILE:namespace_test>
+)
+
+set_tests_properties(namespace_test PROPERTIES TIMEOUT 15)
+
+
+set(BANKAI_ALPINE_ROOTFS "" CACHE PATH "Path to an extracted Alpine rootfs for integration tests")
+if(BANKAI_ALPINE_ROOTFS)
+    add_test(
+        NAME alpine_rootfs_test
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rootfs.sh
+                     $<TARGET_FILE:namespace_test> ${BANKAI_ALPINE_ROOTFS}
+    )
+    set_tests_properties(alpine_rootfs_test PROPERTIES TIMEOUT 20)
+endif()
