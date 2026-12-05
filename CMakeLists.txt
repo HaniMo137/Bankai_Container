@@ -11,11 +11,19 @@ add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
 
 target_include_directories(namespaces PUBLIC include)
 
-add_executable(namespace_test tests/namespace_test.cpp)
+add_library(cgroup_manager STATIC src/cgroup_manager.cpp)
+target_include_directories(cgroup_manager PUBLIC include)
 
+add_executable(cgroup_lifecycle_test tests/cgroup_lifecycle_test.cpp)
+target_link_libraries(cgroup_lifecycle_test PRIVATE cgroup_manager)
+
+add_executable(namespace_test tests/namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE namespaces)
 
 enable_testing()
+
+add_test(NAME cgroup_lifecycle_test COMMAND cgroup_lifecycle_test)
+set_tests_properties(cgroup_lifecycle_test PROPERTIES TIMEOUT 10)
 
 add_test(
     NAME namespace_test

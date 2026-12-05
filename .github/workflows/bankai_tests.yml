@@ -1,4 +1,4 @@
-name: Bankai Namespace Tests
+name: Bankai Tests
 
 on: [push, pull_request]
 
@@ -22,5 +22,11 @@ jobs:
       - name: Compile
         run: cmake --build build
 
-      - name: Test
-        run: sudo ctest --test-dir build --output-on-failure
+      - name: Test cgroup lifecycle without privileges
+        run: ctest --test-dir build -R '^cgroup_lifecycle_test$' --output-on-failure
+
+      - name: Test namespaces and Alpine rootfs
+        run: sudo ctest --test-dir build -E '^cgroup_lifecycle_test$' --output-on-failure
+
+      - name: Test cgroup v2 lifecycle
+        run: sudo ./build/cgroup_lifecycle_test --cgroup-parent /sys/fs/cgroup
