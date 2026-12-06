@@ -38,6 +38,24 @@ set_tests_properties(namespace_test PROPERTIES TIMEOUT 15)
 
 
 set(BANKAI_ALPINE_ROOTFS "" CACHE PATH "Path to an extracted Alpine rootfs for integration tests")
+add_test(
+    NAME launcher_cli_test
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher.py
+                    $<TARGET_FILE:bankai>
+)
+set_tests_properties(launcher_cli_test PROPERTIES TIMEOUT 30)
+
+set(BANKAI_LAUNCHER_TEST_ARGS --integration)
+if(BANKAI_ALPINE_ROOTFS)
+    list(APPEND BANKAI_LAUNCHER_TEST_ARGS --rootfs "${BANKAI_ALPINE_ROOTFS}")
+endif()
+add_test(
+    NAME launcher_integration_test
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher.py
+                    $<TARGET_FILE:bankai> ${BANKAI_LAUNCHER_TEST_ARGS}
+)
+set_tests_properties(launcher_integration_test PROPERTIES TIMEOUT 120)
+
 if(BANKAI_ALPINE_ROOTFS)
     add_test(
         NAME alpine_rootfs_test

@@ -25,8 +25,14 @@ jobs:
       - name: Test cgroup validation without privileges
         run: ctest --test-dir build -R '^cgroup_lifecycle_test$' --output-on-failure
 
+      - name: Test launcher CLI without privileges
+        run: ctest --test-dir build -R '^launcher_cli_test$' --output-on-failure
+
       - name: Test namespaces and Alpine rootfs
-        run: sudo ctest --test-dir build -E '^cgroup_lifecycle_test$' --output-on-failure
+        run: sudo ctest --test-dir build -R '^(namespace_test|alpine_rootfs_test)$' --output-on-failure
+
+      - name: Test launcher integration
+        run: sudo ctest --test-dir build -R '^launcher_integration_test$' --output-on-failure
 
       - name: Test cgroup v2 lifecycle
         run: sudo ./build/cgroup_lifecycle_test --cgroup-parent /sys/fs/cgroup
