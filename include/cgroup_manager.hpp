@@ -21,3 +21,4 @@ private:
 bool createCgroup(Cgroup& group, const std::string& parent, const std::string& name);
 bool cleanupCgroup(Cgroup& group);
 bool isValidCgroupName(const std::string& name);
+bool validateCgroupParent(const std::string& parent);
