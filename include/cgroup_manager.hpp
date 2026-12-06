@@ -8,5 +8,6 @@ struct Cgroup {
 };
 
 /// Not a guess, those are the interfaces :)
-bool createCgroup(Cgroup& group);
+bool createCgroup(Cgroup& group, const std::string& parent, const std::string& name);
 bool cleanupCgroup(Cgroup& group);
+bool isValidCgroupName(const std::string& name);

@@ -33,8 +33,9 @@ struct Workspace {
 
     ~Workspace() {
         // Best-effort fallback if a test throws before explicit cleanup.
-        rmdir((path + "/group/child").c_str());
-        rmdir((path + "/group").c_str());
+        rmdir((path + "/bankai_group/child").c_str());
+        rmdir((path + "/bankai_group").c_str());
+        rmdir((path + "/bankai_other").c_str());
         rmdir(path.c_str());
     }
 
@@ -42,26 +43,64 @@ struct Workspace {
     Workspace& operator=(const Workspace&) = delete;
 };
 
+void testNameValidation() {
+    const std::string valid[] = {
+        "demo", "my-container_2",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+    };
+    for (const auto& name : valid)
+        require(isValidCgroupName(name), "Valid name was rejected");
+
+    const std::string invalid[] = {
+        "", ".", "..", "../escape", "hello/world", "hello world",
+        "/sys/fs/cgroup/demo", "demo\n", "demo\t", "demo!",
+        std::string("demo\0bad", 8)
+    };
+    for (const auto& name : invalid)
+        require(!isValidCgroupName(name), "Invalid name was accepted");
+}
+
 void testLifecycle(const std::string& parent, bool realCgroup) {
     Workspace workspace(parent);
-    Cgroup group{workspace.path + "/group"};
+    Cgroup group;
+    const std::string expectedPath = workspace.path + "/bankai_group";
+
+    // Creation must apply validation before changing state or calling mkdir.
+    const std::string invalid[] = {
+        "", ".", "..", "../escape", "hello/world", "hello world",
+        "/sys/fs/cgroup/demo", "demo\n", std::string("demo\0bad", 8)
+    };
+    for (const auto& name : invalid) {
+        Cgroup rejected{"unchanged"};
+        require(!createCgroup(rejected, workspace.path, name),
+                "Creation accepted an invalid name");
+        require(!rejected.created, "Invalid name recorded ownership");
+        require(rejected.path == "unchanged", "Invalid name changed the path");
+        require(cleanupCgroup(rejected), "Cleanup after invalid name must succeed");
+    }
 
     require(cleanupCgroup(group), "Initial cleanup must be a successful no-op");
-    require(!std::filesystem::exists(group.path), "No-op cleanup created a directory");
+    require(!group.created && group.path.empty(), "No-op cleanup changed initial state");
+    require(!std::filesystem::exists(expectedPath), "No-op cleanup created a directory");
 
-    require(createCgroup(group), "Creation failed");
+    require(createCgroup(group, workspace.path, "group"), "Creation failed");
+    require(group.path == expectedPath, "Creation constructed the wrong path");
     require(group.created, "Creation did not record ownership");
     require(std::filesystem::is_directory(group.path), "Directory was not created");
     if (realCgroup)
         require(std::filesystem::exists(group.path + "/cgroup.procs"),
                 "Kernel did not provide cgroup.procs");
 
-    require(!createCgroup(group), "Repeated creation must fail");
+    require(!createCgroup(group, workspace.path, "other"), "Repeated creation must fail");
     require(group.created, "Repeated creation lost ownership");
+    require(group.path == expectedPath, "Repeated creation replaced the owned path");
+    require(!std::filesystem::exists(workspace.path + "/bankai_other"),
+            "Repeated creation created another directory");
 
     // A different object must not adopt or delete a pre-existing directory.
-    Cgroup other{group.path};
-    require(!createCgroup(other), "Existing directory must not be adopted");
+    Cgroup other;
+    require(!createCgroup(other, workspace.path, "group"),
+            "Existing directory must not be adopted");
     require(!other.created, "Failed creation recorded ownership");
     require(cleanupCgroup(other), "Cleanup after failed creation must succeed");
     require(std::filesystem::is_directory(group.path),
@@ -80,8 +119,15 @@ void testLifecycle(const std::string& parent, bool realCgroup) {
     require(!std::filesystem::exists(group.path), "Cleanup left directory behind");
     require(cleanupCgroup(group), "Repeated cleanup must succeed");
 
-    Cgroup missing{workspace.path + "/missing/group"};
-    require(!createCgroup(missing), "Creation under a missing parent must fail");
+    // A trailing separator must not change the generated path.
+    require(createCgroup(group, workspace.path + "/", "group"),
+            "Creation with a trailing parent separator failed");
+    require(group.path == expectedPath, "Trailing separator changed the generated path");
+    require(cleanupCgroup(group), "Cleanup after trailing-separator creation failed");
+
+    Cgroup missing;
+    require(!createCgroup(missing, workspace.path + "/missing", "group"),
+            "Creation under a missing parent must fail");
     require(!missing.created, "Failed creation recorded ownership");
     require(cleanupCgroup(missing), "Cleanup after missing-parent failure must succeed");
 
@@ -110,6 +156,7 @@ int main(int argc, char** argv) {
             require(info.f_type == CGROUP2_SUPER_MAGIC, "Parent must be on cgroup v2");
         }
 
+        testNameValidation();
         testLifecycle(parent, realCgroup);
         std::printf("All lifecycle tests passed (%s)\n",
                     realCgroup ? "cgroup v2" : "temporary directories");

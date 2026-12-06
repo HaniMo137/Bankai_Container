@@ -3,13 +3,22 @@
 #include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <filesystem>
 
-bool createCgroup(Cgroup& group){
+// allowed characters in the cgroup name
+constexpr char CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+
+bool createCgroup(Cgroup& group, const std::string& parent, const std::string& name){
     // Regect repeated calls
     if (group.created){
         std::fprintf(stderr, "The Cgroup is already created :P \n");
         return false;
     }
+    if (!isValidCgroupName(name)){
+        std::fprintf(stderr, "Nice try but Invalid name -_- \n");
+        return false;
+    }
+    group.path = (std::filesystem::path(parent) / ("bankai_" + name)).string();
     //Create the group
     //group.path.c_str() converts C++ std::string into null-terminated
     //character string that mkdir expects 
@@ -39,4 +48,15 @@ bool cleanupCgroup(Cgroup& group){
         perror(group.path.c_str());
         return false;
     }
+}
+
+bool isValidCgroupName(const std::string& name) {
+    // Reject empty names
+    if (name.empty())
+        return false;
+    // Find_first_not_of returns the position of the first invalid character that doesn't belong to the allowrd chars
+    // If none is found it should return std::string::npos  
+    if (name.find_first_not_of(CHARS) != std::string::npos )
+        return false;
+    return true;
 }
