@@ -15,28 +15,32 @@ happens underneath containers, one syscall and suspicious error message at a tim
 
 - PID, UTS, and mount namespaces, with a fresh `/proc`.
 - An optional Alpine rootfs using `pivot_root`, plus a private `/dev`.
-- A parent-child synchronization pipe, ready for cgroup attachment.
-- Cgroup v2 directory creation and cleanup, with lifecycle tests.
+- A `bankai` launcher that creates the cgroup, spawns the child, attaches its host
+  PID, and only then gives it permission to start. Parenting, but with pipes.
+- Cgroup v2 parent validation, directory creation, and cleanup after waiting for
+  the child, including ordinary startup failures.
+- Workload exit-code propagation: `exit 7` means `bankai` returns 7. No creative accounting.
 
-PID attachment, resource limits, and the final CLI are still coming. The current
-launcher is `namespace_test`; it does **not** apply cgroup limits yet. The cgroup
-department has an office, but hasn't hired any processes.
+CPU, memory, swap, and PID limits are still coming. Processes now have a cgroup
+address, but the landlord hasn't introduced rent limits yet. Signal forwarding
+and cleanup when the launcher is interrupted are also future work.
 
 ## Build and run
 
 You'll need Linux, a C++17 compiler, CMake 3.16+, and a build tool such as Make.
-Namespace tests require root; real cgroup tests also need a writable cgroup v2 mount.
+The launcher requires root and a writable cgroup v2 mount at `/sys/fs/cgroup`.
 
 ```sh
 cmake -S . -B build
 cmake --build build
 
-# Start Bash with namespace isolation, using the host filesystem.
-sudo ./build/namespace_test
+# Start Bash with namespace isolation and cgroup membership, using the host filesystem.
+sudo ./build/bankai demo
 ```
 
 Inside the shell, try `hostname`, `echo $$`, and `ps`, then `exit`.
-Expect hostname `bankai-test` and shell PID `1`.
+Expect hostname `demo` and shell PID `1`. Names may contain letters, digits, `_`,
+and `-`; each launch needs a name whose `bankai_<name>` cgroup doesn't already exist.
 
 For an Alpine filesystem instead (x86_64 or aarch64; download needs `curl` and `tar`):
 
@@ -44,17 +48,35 @@ For an Alpine filesystem instead (x86_64 or aarch64; download needs `curl` and `
 sudo bash scripts/download_alpine.sh
 cmake -S . -B build -DBANKAI_ALPINE_ROOTFS="$PWD/rootfs/alpine"
 cmake --build build
-sudo ./build/namespace_test "$PWD/rootfs/alpine"
+sudo ./build/bankai demo "$PWD/rootfs/alpine"
 ```
 
 Inside, try `cat /etc/os-release`, `hostname`, `echo $$`, and `ps`, then `exit`.
 This starts Alpine's `/bin/sh`. Same host kernel, different furniture.
 
+While the container is running, check its host PID from another host terminal:
+
+```sh
+cat /sys/fs/cgroup/bankai_demo/cgroup.procs
+```
+
+Type `exit 7` inside the container, then run these in the terminal that launched it:
+
+```sh
+echo $?  # Expected: 7
+test ! -d /sys/fs/cgroup/bankai_demo && echo "Cleanup passed"
+```
+
 ## Tests
+
+Tests use Bash and Python 3 (standard library only).
 
 ```sh
 # Name/parent validation and rejected creation; no root needed.
 ./build/cgroup_lifecycle_test
+
+# Launcher argument checks; no root needed.
+ctest --test-dir build -R '^launcher_cli_test$' --output-on-failure
 
 # All registered tests; includes Alpine if configured above.
 sudo ctest --test-dir build --output-on-failure
@@ -69,7 +91,9 @@ Look for `All cgroup validation tests passed` in the default mode, or
 `All lifecycle tests passed` when testing real cgroups, before declaring victory.
 
 GitHub Actions runs namespace, Alpine rootfs, cgroup validation, and real cgroup
-lifecycle tests.
+lifecycle tests. Launcher integration tests check namespace/cgroup membership,
+exit codes, signal termination, cleanup, and startup failures, with host Bash and
+Alpine when configured. `namespace_test` remains the separate namespace test harness.
 
 This is an educational, privileged runtime. Use trusted rootfs images and commands,
 preferably in a VM. The downloaded rootfs is writable and shared between launches;
