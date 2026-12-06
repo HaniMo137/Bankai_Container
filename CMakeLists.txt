@@ -9,6 +9,9 @@ add_compile_options(-Wall -Wextra)
 
 add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
 
+add_executable(bankai src/main.cpp)
+target_link_libraries(bankai PRIVATE namespaces cgroup_manager)
+
 target_include_directories(namespaces PUBLIC include)
 
 add_library(cgroup_manager STATIC src/cgroup_manager.cpp)

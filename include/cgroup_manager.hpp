@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <sys/types.h>
 
 struct Cgroup {
 public: // what can be used outside the class
@@ -22,3 +23,4 @@ bool createCgroup(Cgroup& group, const std::string& parent, const std::string& n
 bool cleanupCgroup(Cgroup& group);
 bool isValidCgroupName(const std::string& name);
 bool validateCgroupParent(const std::string& parent);
+bool attachPid(const Cgroup& group, pid_t pid);

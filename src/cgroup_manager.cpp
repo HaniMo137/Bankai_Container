@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <sys/vfs.h>
+#include <cerrno>
 
 // allowed characters in the cgroup name
 constexpr char CHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -118,4 +119,49 @@ bool validateCgroupParent(const std::string& parent) {
     }
 
     return valid;
+}
+
+bool attachPid(const Cgroup& group, pid_t pid) {
+    // Reject if group.created() is false.
+    if (!group.created()){
+        std::fprintf(stderr, "Group not created\n");
+        return false;
+    }
+    // Reject if pid <= 0.
+    if (pid <= 0){
+        std::fprintf(stderr, "Invalid Process \n");
+        return false;
+    }
+    // File opening and writing come next.
+    const std::string procsPath = group.path() + "/cgroup.procs";
+    // No O_CREAT cus the kernel must already provide us this file
+    int fd = open(procsPath.c_str(),
+              O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd == -1){
+        std::perror("Attaching process , file opening failed");
+        return false;
+    }
+    const std::string value = std::to_string(pid) + "\n"; // convert the pid to text, to write it in the cgroup file
+    
+    ssize_t written;
+    do {
+        written = write(fd, value.c_str(), value.size()); // writing
+    } while (written == -1 && errno == EINTR);
+
+    bool attached = false;
+    // written is size of bytes written , when -1 means it failed , and less than value.size() means write isn't complete
+    if (written == -1){
+        std::perror("Writing failed");
+    } else if (static_cast<std::size_t>(written) != value.size()) {
+        // Each write is a PID command; do not retry a remaining suffix :)
+        std::fprintf(stderr, "Incomplete PID write to %s\n", procsPath.c_str());
+    } else {
+        attached = true;
+    }
+
+    if (close(fd) == -1) {
+        std::perror("close cgroup.procs");
+        return false;
+    }
+    return attached;
 }
