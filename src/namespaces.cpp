@@ -41,10 +41,6 @@ pid_t createContainer(ContainerArgs& args) {
 }
 
 
-
-
-
-
 int containerMain(void* arg) {
     auto* args = static_cast<ContainerArgs*>(arg);
 
