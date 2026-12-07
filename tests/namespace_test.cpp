@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <cstdio>
+#include <csignal>
 
 int main(int argc, char** argv) {
     if (argc > 2) {
@@ -30,12 +31,15 @@ int main(int argc, char** argv) {
 
     close(fd[0]);
 
-    if (write(fd[1], "1", 1) != 1) {
+    if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR ||
+        write(fd[1], "1", 1) != 1 || !mapContainerUser(args, pid)) {
+        closeUserSync(args);
         close(fd[1]);
         waitpid(pid, nullptr, 0);
         return 1;
     }
 
+    closeUserSync(args);
     close(fd[1]);
 
     int status;

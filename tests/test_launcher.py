@@ -98,6 +98,15 @@ case "$(cat /proc/self/cgroup)" in
 esac
 '''
     script += 'test "$(pwd)" = /\n'
+    script += """test "$(id -u)" -eq 0
+test "$(id -g)" -eq 0
+test "$(awk 'NR > 2 { sub(/:$/, "", $1); print $1 }' /proc/net/dev)" = lo
+ip link show lo | grep -Eq '[<,]UP[,>]'
+routes=$(ip route)
+test -z "$routes"
+touch /tmp/bankai-identity-test
+rm /tmp/bankai-identity-test
+"""
     if rootfs:
         script += 'test -f /etc/alpine-release\n'
     else:
@@ -132,6 +141,21 @@ fi
         require(len(members) == 1, f"Expected the shell's host PID, found {members}")
         host_pid = int(members[0])
         require(host_pid != process.pid, "Launcher itself was attached to the container cgroup")
+        child_proc = Path("/proc") / str(host_pid)
+        for namespace in ("user", "net"):
+            require(os.readlink(child_proc / "ns" / namespace) !=
+                    os.readlink(Path("/proc/self/ns") / namespace),
+                    f"Container shares host {namespace} namespace")
+        for mapping in ("uid_map", "gid_map"):
+            require((child_proc / mapping).read_text().split() == ["0", "65534", "1"],
+                    f"Incorrect {mapping}")
+        status = dict(line.split(":", 1) for line in (child_proc / "status").read_text().splitlines()
+                      if ":" in line)
+        for field in ("Uid", "Gid"):
+            require(status[field].split() == ["65534"] * 4,
+                    f"Container has unexpected host {field}")
+        require(not status["Groups"].strip(), "Host supplementary groups leaked")
+        require(status["NoNewPrivs"].strip() == "1", "no_new_privs was not set")
         if kill_child:
             # Send from the host: PID 1 has special signal rules inside its namespace.
             os.kill(host_pid, signal.SIGKILL)
@@ -144,7 +168,7 @@ fi
     finally:
         cleanup_session(process, group)
     mode = "Alpine" if rootfs else "minimal rootfs"
-    print(f"PASS: {mode}, namespace/cgroup membership, resource limits, exit {expected}, cleanup")
+    print(f"PASS: {mode}, namespace/cgroup membership, isolated identity/network, resource limits, exit {expected}, cleanup")
     if test_oom:
         print("PASS: memory-intensive process killed, shell survived, OOM event recorded")
 

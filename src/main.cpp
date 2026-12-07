@@ -109,7 +109,8 @@ int main(int argc, char** argv) {
             } while (written == -1 && errno == EINTR);
 
             if (written == 1) {
-                released = true;
+                // The child prepares its rootfs, then waits for its UID/GID maps.
+                released = mapContainerUser(args, pid);
             } else if (written == -1) {
                 std::perror("write child release byte");
             } else {
@@ -119,6 +120,8 @@ int main(int argc, char** argv) {
             }
         }
     }
+
+    closeUserSync(args);
 
     // Close the writer whether setup worked or absolutely faceplanted.
     // No byte + all writers closed = EOF. The waiting child exits without exec.

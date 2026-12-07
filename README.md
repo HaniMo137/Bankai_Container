@@ -13,11 +13,16 @@ happens underneath containers, one syscall and suspicious error message at a tim
 
 ## What works today
 
-- PID, UTS, and mount namespaces, with a fresh `/proc`.
+- PID, UTS, mount, network, and user namespaces, with a fresh `/proc`.
+- Loopback-only networking: no host interfaces, external routes, veth or NAT.
+- Container UID/GID 0 maps to unprivileged host UID/GID 65534; host supplementary
+  groups are cleared and `no_new_privs` is set before starting the shell.
 - A fresh minimal tmpfs rootfs by default, or an optional Alpine rootfs, both
   using `pivot_root` and a private `/dev`.
 - A `bankai` launcher that creates the cgroup, spawns the child, attaches its host
   PID, and only then gives it permission to start. Parenting, but with pipes.
+  After privileged rootfs setup, a second handshake maps the child into its
+  user namespace before it executes the shell.
 - Cgroup v2 parent validation, directory creation, and cleanup after waiting for
   the child, including ordinary startup failures.
 - Workload exit-code propagation: `exit 7` means `bankai` returns 7. No creative accounting.
@@ -29,7 +34,8 @@ when the launcher is interrupted are still future work.
 ## Build and run
 
 You'll need Linux, a C++17 compiler, CMake 3.16+, and a build tool such as Make.
-The launcher requires root and a writable cgroup v2 mount at `/sys/fs/cgroup`.
+The launcher requires root, kernel support for user and network namespaces,
+and a writable cgroup v2 mount at `/sys/fs/cgroup`.
 The build automatically downloads a pinned static BusyBox Debian package for
 x86_64 or aarch64, verifies its SHA-256 checksum, and extracts it into
 `build/dependencies/`. This needs `dpkg-deb`, network access and working TLS
@@ -42,8 +48,8 @@ as a binary. The exact version and hashes are in `cmake/ProvisionBusyBox.cmake`.
 The extracted copyright notice is retained beside the binary. Corresponding
 source is available from https://packages.debian.org/source/trixie/busybox.
 If redistributing the binary, comply with its license, including source obligations.
-Build and run only from a trusted checkout; Bankai executes the build-local tools
-with root privileges.
+Build and run only from a trusted checkout; Bankai uses the build-local binary
+and performs privileged filesystem setup before dropping host-root identity.
 
 ```sh
 cmake -S . -B build
@@ -60,7 +66,9 @@ at `/sys/fs/cgroup` if permitted. Swap is disabled for the new cgroup.
 
 Inside the shell, try `hostname`, `echo $$`, `ps`, and `ls /`, then `exit`.
 The minimal filesystem has no host `/home` or `/snap`; it is discarded on exit.
-Expect hostname `demo` and shell PID `1`. Names may contain letters, digits, `_`,
+Expect hostname `demo` and shell PID `1`. Run `id -u`, `id -g`, `ip addr`,
+and `ip route` to inspect identity and networking. UID/GID are 0 inside, and
+only loopback (`lo`) is available; there is no external network access. Names may contain letters, digits, `_`,
 and `-`; each launch needs a name whose `bankai_<name>` cgroup doesn't already exist.
 
 For an Alpine filesystem instead (x86_64 or aarch64; download needs `curl` and `tar`):
@@ -82,6 +90,11 @@ cat /sys/fs/cgroup/bankai_demo/cgroup.procs
 cat /sys/fs/cgroup/bankai_demo/memory.max  # 67108864
 cat /sys/fs/cgroup/bankai_demo/memory.swap.max # 0
 cat /sys/fs/cgroup/bankai_demo/cpu.max     # 25000 100000
+pid=$(cat /sys/fs/cgroup/bankai_demo/cgroup.procs)  # idle shell only
+sudo cat /proc/$pid/uid_map /proc/$pid/gid_map  # 0 65534 1 (each)
+sudo grep -E "^(Uid|Gid|Groups|NoNewPrivs):" /proc/$pid/status
+sudo readlink /proc/$pid/ns/user /proc/$pid/ns/net
+readlink /proc/self/ns/user /proc/self/ns/net
 ```
 
 Type `exit 7` inside the container, then run these in the terminal that launched it:
@@ -121,9 +134,14 @@ resource limit readback, exit codes, signal termination, cleanup, and startup fa
 Alpine when configured. `namespace_test` remains the separate namespace test harness.
 
 This is an educational, privileged runtime. Use trusted rootfs images and commands,
-preferably in a VM. The downloaded rootfs is writable and shared between launches;
-network/user namespaces, capability restrictions, and seccomp are still absent.
-Root filesystem isolation is not a security boundary against privileged workloads.
+preferably in a VM. The launcher performs privileged setup before entering the
+user namespace, so the shell cannot administer namespaces owned by the host user
+namespace. The launcher maps all containers to the same host UID/GID 65534; there
+is no per-container subordinate ID allocation. Only a single UID/GID is mapped.
+Host-root-owned files in Alpine are not writable by mapped root; HOME is /tmp.
+The optional rootfs is still a shared directory, not a copy-on-write image.
+IPC isolation, explicit capability filtering, seccomp, and production security
+policies are still absent. This is not a hardened sandbox for untrusted code.
 
 ## The team
 
