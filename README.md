@@ -53,7 +53,7 @@ This starts Alpine's `/bin/sh`. Same host kernel, different furniture.
 ## Tests
 
 ```sh
-# Cgroup lifecycle logic on temporary directories; no root needed.
+# Name/parent validation and rejected creation; no root needed.
 ./build/cgroup_lifecycle_test
 
 # All registered tests; includes Alpine if configured above.
@@ -65,9 +65,11 @@ sudo ./build/cgroup_lifecycle_test --cgroup-parent /sys/fs/cgroup
 
 Lifecycle tests deliberately trigger errors such as "File exists" and "Device or
 resource busy". Those are expected: the tests check that failure paths behave.
-Look for `All lifecycle tests passed` before declaring victory.
+Look for `All cgroup validation tests passed` in the default mode, or
+`All lifecycle tests passed` when testing real cgroups, before declaring victory.
 
-GitHub Actions runs namespace, Alpine rootfs, and both cgroup lifecycle test modes.
+GitHub Actions runs namespace, Alpine rootfs, cgroup validation, and real cgroup
+lifecycle tests.
 
 This is an educational, privileged runtime. Use trusted rootfs images and commands,
 preferably in a VM. The downloaded rootfs is writable and shared between launches;

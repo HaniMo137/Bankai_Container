@@ -22,7 +22,7 @@ jobs:
       - name: Compile
         run: cmake --build build
 
-      - name: Test cgroup lifecycle without privileges
+      - name: Test cgroup validation without privileges
         run: ctest --test-dir build -R '^cgroup_lifecycle_test$' --output-on-failure
 
       - name: Test namespaces and Alpine rootfs
