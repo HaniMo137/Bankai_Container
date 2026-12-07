@@ -23,7 +23,7 @@ jobs:
         run: cmake --build build
 
       - name: Test cgroup validation without privileges
-        run: ctest --test-dir build -R '^cgroup_lifecycle_test$' --output-on-failure
+        run: ctest --test-dir build -R '^cgroup_(lifecycle|resources)_test$' --output-on-failure
 
       - name: Test launcher CLI without privileges
         run: ctest --test-dir build -R '^launcher_cli_test$' --output-on-failure
@@ -36,3 +36,6 @@ jobs:
 
       - name: Test cgroup v2 lifecycle
         run: sudo ./build/cgroup_lifecycle_test --cgroup-parent /sys/fs/cgroup
+
+      - name: Test cgroup v2 resource limits
+        run: sudo ./build/cgroup_resources_test --cgroup-parent /sys/fs/cgroup

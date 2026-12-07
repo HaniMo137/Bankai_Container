@@ -20,10 +20,15 @@ def test_cli(binary):
     # All of these must be rejected before touching cgroups or spawning children.
     for arguments, diagnostic in [
         ([], "Usage:"),
-        (["demo", "/tmp", "extra"], "Usage:"),
-        ([""], "Invalid container name"),
-        (["../escape"], "Invalid container name"),
-        (["hello world"], "Invalid container name"),
+        (["demo", "50"], "Usage:"),
+        (["demo", "50", "25", "/tmp", "extra"], "Usage:"),
+        (["", "50", "25"], "Invalid container name"),
+        (["../escape", "50", "25"], "Invalid container name"),
+        (["hello world", "50", "25"], "Invalid container name"),
+        *[(["demo", value, "25"], "Invalid memory limit")
+          for value in ("0", "-1", "50x", "", "2147483648", " 50")],
+        *[(["demo", "50", value], "Invalid CPU percentage")
+          for value in ("0", "-1", "101", "25.5", "", "2147483648")],
     ]:
         result = subprocess.run([binary, *arguments], capture_output=True, text=True, timeout=5)
         require(result.returncode == 1, f"CLI accepted {arguments!r}")
@@ -80,7 +85,7 @@ def cleanup_session(process, group):
 
 def test_running_container(binary, rootfs, expected, kill_child=False):
     name, group = new_group()
-    command = [binary, name] + ([rootfs] if rootfs else [])
+    command = [binary, name, "64", "25"] + ([rootfs] if rootfs else [])
     # The first workload checks cgroup membership, before reporting readiness.
     # Put printf/read/exit on one line so the shell parses the whole line before
     # read consumes the exit-code input we send later.
@@ -101,6 +106,10 @@ esac
     try:
         process.stdin.write(script.encode())
         wait_for_ready(process)
+        require(group.joinpath("memory.max").read_text().strip() == "67108864",
+                "Incorrect memory limit")
+        require(group.joinpath("cpu.max").read_text().strip() == "25000 100000",
+                "Incorrect CPU limit")
         members = group.joinpath("cgroup.procs").read_text().split()
         require(len(members) == 1, f"Expected the shell's host PID, found {members}")
         host_pid = int(members[0])
@@ -117,12 +126,12 @@ esac
     finally:
         cleanup_session(process, group)
     mode = "Alpine" if rootfs else "host Bash"
-    print(f"PASS: {mode}, namespace/cgroup membership, exit {expected}, cleanup")
+    print(f"PASS: {mode}, namespace/cgroup membership, resource limits, exit {expected}, cleanup")
 
 
 def test_startup_failures(binary):
     name, group = new_group()
-    process = subprocess.Popen([binary, name, "/bankai-missing-" + uuid.uuid4().hex],
+    process = subprocess.Popen([binary, name, "64", "25", "/bankai-missing-" + uuid.uuid4().hex],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
@@ -137,7 +146,7 @@ def test_startup_failures(binary):
     group.mkdir()
     process = None
     try:
-        process = subprocess.Popen([binary, name], stdin=subprocess.PIPE,
+        process = subprocess.Popen([binary, name, "64", "25"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=True, start_new_session=True)
         output, errors = process.communicate(input="echo WORKLOAD_STARTED\nexit\n", timeout=10)

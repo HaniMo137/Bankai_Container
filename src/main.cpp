@@ -2,32 +2,60 @@
 #include "namespaces.hpp"
 
 #include <cerrno>
+#include <charconv>
 #include <csignal>
 #include <cstdio>
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
 
+// Parse a positive decimal integer without accepting trailing characters.
+static bool parsePositiveInt(const std::string& text, int& value) {
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size() && value > 0;
+}
+
 int main(int argc, char** argv) {
     // First tell us who we're spawning before we start bothering the kernel :D
     // argv[0] is the program (bankai), argv[1] is the name, and argv[2] is optional (but recommended!)
-    if (argc != 2 && argc != 3) {
-        std::fprintf(stderr, "Usage: %s <name> [rootfs-directory]\n", argv[0]);
+    // Updated arguments: argv[2] is memory, argv[3] is CPU, argv[4] is optional rootfs.
+    if (argc != 4 && argc != 5) {
+        std::fprintf(stderr, "Usage: %s <name> <memory-MiB> <cpu-percent> [rootfs-directory]\n", argv[0]);
         return 1;
     }
     const std::string name = argv[1];
-    const std::string rootfsPath = argc == 3 ? argv[2] : "";
+    const std::string rootfsPath = argc == 5 ? argv[4] : "";
     if (!isValidCgroupName(name)) {
         std::fprintf(stderr, "Invalid container name: %s\n", name.c_str());
+        return 1;
+    }
+
+    int memoryMB = 0;
+    int cpuPercent = 0;
+    if (!parsePositiveInt(argv[2], memoryMB)) {
+        std::fprintf(stderr, "Invalid memory limit (positive MiB required)\n");
+        return 1;
+    }
+    if (!parsePositiveInt(argv[3], cpuPercent) || cpuPercent > 100) {
+        std::fprintf(stderr, "Invalid CPU percentage (1-100)\n");
         return 1;
     }
 
     // Get the child a cgroup address.
     // We can move it in, but CPU/memory/PID rent limits aren't implemented yet.
     // Basically an apartment with no budget rules. For now :P
-    Cgroup group;
-    if (!createCgroup(group, "/sys/fs/cgroup", name))
+    // Update: CPU and memory limits are now configured before cloning.
+    const std::string cgroupParent = "/sys/fs/cgroup";
+    if (!enableResourceControllers(cgroupParent))
         return 1;
+
+    Cgroup group;
+    if (!createCgroup(group, cgroupParent, name))
+        return 1;
+    if (!setMemoryLimit(group, memoryMB) || !setCpuLimit(group, cpuPercent)) {
+        cleanupCgroup(group);
+        return 1;
+    }
 
     // The "wait for your parent" pipe. One byte means go, nothing means wait.
     // fd[0] reads, fd[1] writes. The child will block before running its shell. (Thanks to namespaces work)

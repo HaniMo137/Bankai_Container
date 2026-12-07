@@ -21,9 +21,9 @@ happens underneath containers, one syscall and suspicious error message at a tim
   the child, including ordinary startup failures.
 - Workload exit-code propagation: `exit 7` means `bankai` returns 7. No creative accounting.
 
-CPU, memory, swap, and PID limits are still coming. Processes now have a cgroup
-address, but the landlord hasn't introduced rent limits yet. Signal forwarding
-and cleanup when the launcher is interrupted are also future work.
+CPU and memory limits are configured before the child is created. Swap and PID
+limits, signal forwarding, and cleanup when the launcher is interrupted are
+still future work.
 
 ## Build and run
 
@@ -35,8 +35,13 @@ cmake -S . -B build
 cmake --build build
 
 # Start Bash with namespace isolation and cgroup membership, using the host filesystem.
-sudo ./build/bankai demo
+sudo ./build/bankai demo 64 25
 ```
+
+The required arguments are `<name> <memory-MiB> <cpu-percent>`, optionally followed
+by a rootfs directory. CPU percentage is 1 to 100 of one logical CPU. Memory
+is a positive integer in MiB. The launcher enables the CPU and memory controllers
+at `/sys/fs/cgroup` if permitted. This does not disable swap.
 
 Inside the shell, try `hostname`, `echo $$`, and `ps`, then `exit`.
 Expect hostname `demo` and shell PID `1`. Names may contain letters, digits, `_`,
@@ -48,7 +53,7 @@ For an Alpine filesystem instead (x86_64 or aarch64; download needs `curl` and `
 sudo bash scripts/download_alpine.sh
 cmake -S . -B build -DBANKAI_ALPINE_ROOTFS="$PWD/rootfs/alpine"
 cmake --build build
-sudo ./build/bankai demo "$PWD/rootfs/alpine"
+sudo ./build/bankai demo 64 25 "$PWD/rootfs/alpine"
 ```
 
 Inside, try `cat /etc/os-release`, `hostname`, `echo $$`, and `ps`, then `exit`.
@@ -58,6 +63,8 @@ While the container is running, check its host PID from another host terminal:
 
 ```sh
 cat /sys/fs/cgroup/bankai_demo/cgroup.procs
+cat /sys/fs/cgroup/bankai_demo/memory.max  # 67108864
+cat /sys/fs/cgroup/bankai_demo/cpu.max     # 25000 100000
 ```
 
 Type `exit 7` inside the container, then run these in the terminal that launched it:
@@ -83,6 +90,7 @@ sudo ctest --test-dir build --output-on-failure
 
 # Exercise creation and cleanup on actual cgroup v2.
 sudo ./build/cgroup_lifecycle_test --cgroup-parent /sys/fs/cgroup
+sudo ./build/cgroup_resources_test --cgroup-parent /sys/fs/cgroup
 ```
 
 Lifecycle tests deliberately trigger errors such as "File exists" and "Device or
@@ -92,7 +100,7 @@ Look for `All cgroup validation tests passed` in the default mode, or
 
 GitHub Actions runs namespace, Alpine rootfs, cgroup validation, and real cgroup
 lifecycle tests. Launcher integration tests check namespace/cgroup membership,
-exit codes, signal termination, cleanup, and startup failures, with host Bash and
+resource limit readback, exit codes, signal termination, cleanup, and startup failures, with host Bash and
 Alpine when configured. `namespace_test` remains the separate namespace test harness.
 
 This is an educational, privileged runtime. Use trusted rootfs images and commands,
