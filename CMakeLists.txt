@@ -7,7 +7,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_compile_options(-Wall -Wextra)
 
+# Provision the default rootfs shell alongside the build executables.
+set(BANKAI_BUSYBOX_DIR "${CMAKE_CURRENT_BINARY_DIR}/dependencies")
+add_custom_command(
+    OUTPUT "${BANKAI_BUSYBOX_DIR}/busybox"
+    COMMAND ${CMAKE_COMMAND} -DARCH=${CMAKE_SYSTEM_PROCESSOR}
+            "-DDEST=${BANKAI_BUSYBOX_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProvisionBusyBox.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProvisionBusyBox.cmake"
+    VERBATIM
+)
+add_custom_target(bankai_busybox DEPENDS "${BANKAI_BUSYBOX_DIR}/busybox")
+
 add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
+
+add_executable(bankai src/main.cpp)
+target_link_libraries(bankai PRIVATE namespaces cgroup_manager)
+add_dependencies(bankai bankai_busybox)
 
 target_include_directories(namespaces PUBLIC include)
 
@@ -20,6 +36,7 @@ target_link_libraries(cgroup_lifecycle_test PRIVATE cgroup_manager)
 
 add_executable(namespace_test tests/namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE namespaces)
+add_dependencies(namespace_test bankai_busybox)
 
 enable_testing()
 
@@ -36,6 +53,24 @@ set_tests_properties(namespace_test PROPERTIES TIMEOUT 15)
 
 
 set(BANKAI_ALPINE_ROOTFS "" CACHE PATH "Path to an extracted Alpine rootfs for integration tests")
+add_test(
+    NAME launcher_cli_test
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher.py
+                    $<TARGET_FILE:bankai>
+)
+set_tests_properties(launcher_cli_test PROPERTIES TIMEOUT 30)
+
+set(BANKAI_LAUNCHER_TEST_ARGS --integration)
+if(BANKAI_ALPINE_ROOTFS)
+    list(APPEND BANKAI_LAUNCHER_TEST_ARGS --rootfs "${BANKAI_ALPINE_ROOTFS}")
+endif()
+add_test(
+    NAME launcher_integration_test
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher.py
+                    $<TARGET_FILE:bankai> ${BANKAI_LAUNCHER_TEST_ARGS}
+)
+set_tests_properties(launcher_integration_test PROPERTIES TIMEOUT 120)
+
 if(BANKAI_ALPINE_ROOTFS)
     add_test(
         NAME alpine_rootfs_test

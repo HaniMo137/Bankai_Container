@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <sys/types.h>
 
 struct Cgroup {
 public: // what can be used outside the class
@@ -20,8 +21,9 @@ private:
 /// Not a guess, those are the interfaces :)
 bool createCgroup(Cgroup& group, const std::string& parent, const std::string& name);
 bool cleanupCgroup(Cgroup& group);
+bool isValidCgroupName(const std::string& name);
+bool validateCgroupParent(const std::string& parent);
+bool attachPid(const Cgroup& group, pid_t pid);
 bool enableResourceControllers(const std::string& parent);
 bool setMemoryLimit(const Cgroup& group, int memoryMB);
 bool setCpuLimit(const Cgroup& group, int cpuPercent);
-bool isValidCgroupName(const std::string& name);
-bool validateCgroupParent(const std::string& parent);
