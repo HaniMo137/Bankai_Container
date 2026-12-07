@@ -44,9 +44,11 @@ bool realTest(const std::string& parent) {
     if (ok) {
         const std::string memory = group.path() + "/memory.max";
         const std::string cpu = group.path() + "/cpu.max";
+        const std::string swap = group.path() + "/memory.swap.max";
         ok &= expect(setMemoryLimit(group, 50), "Set memory limit");
         ok &= expect(setCpuLimit(group, 25), "Set CPU limit");
         ok &= expect(readControlFile(memory) == "52428800", "50 MiB readback");
+        ok &= expect(readControlFile(swap) == "0", "Swap disabled");
         ok &= expect(readControlFile(cpu) == "25000 100000", "25% CPU readback");
         ok &= expect(!setMemoryLimit(group, 0), "Zero memory accepted");
         ok &= expect(!setMemoryLimit(group, -1), "Negative memory accepted");
@@ -57,6 +59,7 @@ bool realTest(const std::string& parent) {
         ok &= expect(readControlFile(cpu) == "25000 100000", "Invalid CPU changed limit");
         ok &= expect(setMemoryLimit(group, 128), "Update memory limit");
         ok &= expect(readControlFile(memory) == "134217728", "128 MiB readback");
+        ok &= expect(readControlFile(swap) == "0", "Swap remains disabled");
         ok &= expect(setCpuLimit(group, 100), "Set CPU upper bound");
         ok &= expect(readControlFile(cpu) == "100000 100000", "100% CPU readback");
         ok &= expect(setCpuLimit(group, 1), "Set CPU lower bound");

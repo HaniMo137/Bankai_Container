@@ -57,7 +57,7 @@ int containerMain(void* arg) {
 
     configureHostname(args->hostname);
     configureMounts(args->rootfs);
-    executeShell(args->rootfs.empty() ? "/bin/bash" : "/bin/sh");
+    executeShell("/bin/sh");
 
     return 1;
 }
@@ -77,7 +77,9 @@ void configureMounts(const std::string& rootfs) {
         perror("mount propagation");
         _exit(1);
     }
-    if (!rootfs.empty())
+    if (rootfs.empty())
+        createMinimalRootfs();
+    else
         switchRootfs(rootfs);
 
     // be mounting the proc filesystem to /proc in the new namespace.

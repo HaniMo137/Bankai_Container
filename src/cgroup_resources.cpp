@@ -50,7 +50,9 @@ bool setMemoryLimit(const Cgroup& group, int memoryMB) {
 
     // Convert MiB to bytes using 64-bit arithmetic.
     const long long bytes = static_cast<long long>(memoryMB) * 1024 * 1024;
-    return writeControlFile(group.path() + "/memory.max", std::to_string(bytes) + "\n");
+    // Do not allow swap to bypass the configured RAM budget.
+    return writeControlFile(group.path() + "/memory.max", std::to_string(bytes) + "\n") &&
+           writeControlFile(group.path() + "/memory.swap.max", "0\n");
 }
 
 bool setCpuLimit(const Cgroup& group, int cpuPercent) {

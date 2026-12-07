@@ -14,36 +14,41 @@ happens underneath containers, one syscall and suspicious error message at a tim
 ## What works today
 
 - PID, UTS, and mount namespaces, with a fresh `/proc`.
-- An optional Alpine rootfs using `pivot_root`, plus a private `/dev`.
+- A fresh minimal tmpfs rootfs by default, or an optional Alpine rootfs, both
+  using `pivot_root` and a private `/dev`.
 - A `bankai` launcher that creates the cgroup, spawns the child, attaches its host
   PID, and only then gives it permission to start. Parenting, but with pipes.
 - Cgroup v2 parent validation, directory creation, and cleanup after waiting for
   the child, including ordinary startup failures.
 - Workload exit-code propagation: `exit 7` means `bankai` returns 7. No creative accounting.
 
-CPU and memory limits are configured before the child is created. Swap and PID
-limits, signal forwarding, and cleanup when the launcher is interrupted are
-still future work.
+CPU and memory limits are configured before the child is created. Swap is disabled
+per container (`memory.swap.max=0`). PID limits, signal forwarding, and cleanup
+when the launcher is interrupted are still future work.
 
 ## Build and run
 
 You'll need Linux, a C++17 compiler, CMake 3.16+, and a build tool such as Make.
 The launcher requires root and a writable cgroup v2 mount at `/sys/fs/cgroup`.
+Default mode requires static BusyBox at `/usr/bin/busybox` (on Ubuntu/Debian,
+install `busybox-static`). A dynamic BusyBox cannot run in the minimal rootfs.
 
 ```sh
+sudo apt install busybox-static
 cmake -S . -B build
 cmake --build build
 
-# Start Bash with namespace isolation and cgroup membership, using the host filesystem.
+# Start a BusyBox shell in a fresh isolated tmpfs root filesystem.
 sudo ./build/bankai demo 64 25
 ```
 
 The required arguments are `<name> <memory-MiB> <cpu-percent>`, optionally followed
 by a rootfs directory. CPU percentage is 1 to 100 of one logical CPU. Memory
 is a positive integer in MiB. The launcher enables the CPU and memory controllers
-at `/sys/fs/cgroup` if permitted. This does not disable swap.
+at `/sys/fs/cgroup` if permitted. Swap is disabled for the new cgroup.
 
-Inside the shell, try `hostname`, `echo $$`, and `ps`, then `exit`.
+Inside the shell, try `hostname`, `echo $$`, `ps`, and `ls /`, then `exit`.
+The minimal filesystem has no host `/home` or `/snap`; it is discarded on exit.
 Expect hostname `demo` and shell PID `1`. Names may contain letters, digits, `_`,
 and `-`; each launch needs a name whose `bankai_<name>` cgroup doesn't already exist.
 
@@ -64,6 +69,7 @@ While the container is running, check its host PID from another host terminal:
 ```sh
 cat /sys/fs/cgroup/bankai_demo/cgroup.procs
 cat /sys/fs/cgroup/bankai_demo/memory.max  # 67108864
+cat /sys/fs/cgroup/bankai_demo/memory.swap.max # 0
 cat /sys/fs/cgroup/bankai_demo/cpu.max     # 25000 100000
 ```
 
@@ -100,12 +106,13 @@ Look for `All cgroup validation tests passed` in the default mode, or
 
 GitHub Actions runs namespace, Alpine rootfs, cgroup validation, and real cgroup
 lifecycle tests. Launcher integration tests check namespace/cgroup membership,
-resource limit readback, exit codes, signal termination, cleanup, and startup failures, with host Bash and
+resource limit readback, exit codes, signal termination, cleanup, and startup failures, with the minimal rootfs and
 Alpine when configured. `namespace_test` remains the separate namespace test harness.
 
 This is an educational, privileged runtime. Use trusted rootfs images and commands,
 preferably in a VM. The downloaded rootfs is writable and shared between launches;
 network/user namespaces, capability restrictions, and seccomp are still absent.
+Root filesystem isolation is not a security boundary against privileged workloads.
 
 ## The team
 

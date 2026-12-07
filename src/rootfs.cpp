@@ -62,3 +62,43 @@ void switchRootfs(const std::string& rootfs) {
     createDevice("/dev/urandom", 1, 9);
     createDevice("/dev/tty", 5, 0);
 }
+
+void createMinimalRootfs() {
+    // The mount namespace is already private; this tmpfs never changes host /tmp.
+    const std::filesystem::path root = "/tmp";
+    if (!realDirectory(root)) {
+        std::fprintf(stderr, "Default rootfs requires a real /tmp directory\n");
+        _exit(1);
+    }
+    if (mount("tmpfs", root.c_str(), "tmpfs", MS_NOSUID | MS_NODEV,
+              "mode=0755,size=16m") == -1)
+        fail("mount minimal rootfs");
+
+    std::error_code ec;
+    for (const char* dir : {"bin", "proc", "dev", "tmp", "root"}) {
+        std::filesystem::create_directory(root / dir, ec);
+        if (ec) {
+            std::fprintf(stderr, "Create minimal rootfs: %s\n", ec.message().c_str());
+            _exit(1);
+        }
+    }
+    // Static BusyBox supplies the shell and basic tools without host libraries.
+    std::filesystem::copy_file("/usr/bin/busybox", root / "bin/busybox", ec);
+    if (ec) {
+        std::fprintf(stderr, "Copy BusyBox: %s (install busybox-static)\n",
+                     ec.message().c_str());
+        _exit(1);
+    }
+    if (chmod((root / "bin/busybox").c_str(), 0755) == -1 ||
+        chmod((root / "tmp").c_str(), 01777) == -1)
+        fail("chmod minimal rootfs");
+    for (const char* applet : {"sh", "hostname", "ps", "ls", "cat", "grep", "yes",
+                               "awk", "sleep", "head", "wc", "dd", "mkdir", "touch", "rm"}) {
+        std::filesystem::create_symlink("busybox", root / "bin" / applet, ec);
+        if (ec) {
+            std::fprintf(stderr, "Create BusyBox applet: %s\n", ec.message().c_str());
+            _exit(1);
+        }
+    }
+    switchRootfs(root.string());
+}

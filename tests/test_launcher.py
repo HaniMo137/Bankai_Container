@@ -83,9 +83,9 @@ def cleanup_session(process, group):
                 time.sleep(0.05)
 
 
-def test_running_container(binary, rootfs, expected, kill_child=False):
+def test_running_container(binary, rootfs, expected, kill_child=False, test_oom=False):
     name, group = new_group()
-    command = [binary, name, "64", "25"] + ([rootfs] if rootfs else [])
+    command = [binary, name, "64", "100" if test_oom else "25"] + ([rootfs] if rootfs else [])
     # The first workload checks cgroup membership, before reporting readiness.
     # Put printf/read/exit on one line so the shell parses the whole line before
     # read consumes the exit-code input we send later.
@@ -97,8 +97,20 @@ case "$(cat /proc/self/cgroup)" in
     *) exit 91 ;;
 esac
 '''
+    script += 'test "$(pwd)" = /\n'
     if rootfs:
-        script += 'test -f /etc/alpine-release\ntest "$(pwd)" = /\n'
+        script += 'test -f /etc/alpine-release\n'
+    else:
+        script += 'test ! -e /snap\ntest ! -e /home\ntest -x /bin/busybox\n'
+    if test_oom:
+        # BusyBox awk allocates and touches real memory, without Python or swap.
+        script += """awk 'BEGIN { for (i=0;i<1000;i++) a[i]=i }'
+if awk 'BEGIN { for (i=0;i<2000000;i++) a[i]=i }'; then
+    exit 92
+else
+    test "$?" -eq 137
+fi
+"""
     script += 'printf "BANKAI_READY\\n"; IFS= read -r result; exit "$result"\n'
 
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -108,8 +120,14 @@ esac
         wait_for_ready(process)
         require(group.joinpath("memory.max").read_text().strip() == "67108864",
                 "Incorrect memory limit")
-        require(group.joinpath("cpu.max").read_text().strip() == "25000 100000",
+        require(group.joinpath("memory.swap.max").read_text().strip() == "0",
+                "Swap must be disabled")
+        cpu_limit = "100000 100000" if test_oom else "25000 100000"
+        require(group.joinpath("cpu.max").read_text().strip() == cpu_limit,
                 "Incorrect CPU limit")
+        if test_oom:
+            events = dict(line.split() for line in group.joinpath("memory.events").read_text().splitlines())
+            require(int(events["oom_kill"]) > 0, "No cgroup OOM kill recorded")
         members = group.joinpath("cgroup.procs").read_text().split()
         require(len(members) == 1, f"Expected the shell's host PID, found {members}")
         host_pid = int(members[0])
@@ -125,8 +143,10 @@ esac
         require(not group.exists(), "Launcher left its cgroup behind")
     finally:
         cleanup_session(process, group)
-    mode = "Alpine" if rootfs else "host Bash"
+    mode = "Alpine" if rootfs else "minimal rootfs"
     print(f"PASS: {mode}, namespace/cgroup membership, resource limits, exit {expected}, cleanup")
+    if test_oom:
+        print("PASS: memory-intensive process killed, shell survived, OOM event recorded")
 
 
 def test_startup_failures(binary):
@@ -176,6 +196,7 @@ def main():
             test_running_container(binary, rootfs, 0)
             test_running_container(binary, rootfs, 7)
             test_running_container(binary, rootfs, 137, kill_child=True)
+        test_running_container(binary, None, 0, test_oom=True)
         test_startup_failures(binary)
 
 

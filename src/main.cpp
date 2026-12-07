@@ -18,7 +18,7 @@ static bool parsePositiveInt(const std::string& text, int& value) {
 int main(int argc, char** argv) {
     // First tell us who we're spawning before we start bothering the kernel :D
     // argv[0] is the program (bankai), argv[1] is the name, and argv[2] is optional (but recommended!)
-    // Updated arguments: argv[2] is memory, argv[3] is CPU, argv[4] is optional rootfs.
+    // Updated arguments: argv[2] is memory, argv[3] is CPU, argv[4] is optional rootfs. Without it, use a minimal isolated rootfs.
     if (argc != 4 && argc != 5) {
         std::fprintf(stderr, "Usage: %s <name> <memory-MiB> <cpu-percent> [rootfs-directory]\n", argv[0]);
         return 1;
