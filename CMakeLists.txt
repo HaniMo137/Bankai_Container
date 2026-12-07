@@ -7,10 +7,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_compile_options(-Wall -Wextra)
 
+# Provision the default rootfs shell alongside the build executables.
+set(BANKAI_BUSYBOX_DIR "${CMAKE_CURRENT_BINARY_DIR}/dependencies")
+add_custom_command(
+    OUTPUT "${BANKAI_BUSYBOX_DIR}/busybox"
+    COMMAND ${CMAKE_COMMAND} -DARCH=${CMAKE_SYSTEM_PROCESSOR}
+            "-DDEST=${BANKAI_BUSYBOX_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProvisionBusyBox.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProvisionBusyBox.cmake"
+    VERBATIM
+)
+add_custom_target(bankai_busybox DEPENDS "${BANKAI_BUSYBOX_DIR}/busybox")
+
 add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
 
 add_executable(bankai src/main.cpp)
 target_link_libraries(bankai PRIVATE namespaces cgroup_manager)
+add_dependencies(bankai bankai_busybox)
 
 target_include_directories(namespaces PUBLIC include)
 
@@ -23,6 +36,7 @@ target_link_libraries(cgroup_lifecycle_test PRIVATE cgroup_manager)
 
 add_executable(namespace_test tests/namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE namespaces)
+add_dependencies(namespace_test bankai_busybox)
 
 enable_testing()
 

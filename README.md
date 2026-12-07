@@ -30,11 +30,22 @@ when the launcher is interrupted are still future work.
 
 You'll need Linux, a C++17 compiler, CMake 3.16+, and a build tool such as Make.
 The launcher requires root and a writable cgroup v2 mount at `/sys/fs/cgroup`.
-Default mode requires static BusyBox at `/usr/bin/busybox` (on Ubuntu/Debian,
-install `busybox-static`). A dynamic BusyBox cannot run in the minimal rootfs.
+The build automatically downloads a pinned static BusyBox Debian package for
+x86_64 or aarch64, verifies its SHA-256 checksum, and extracts it into
+`build/dependencies/`. This needs `dpkg-deb`, network access and working TLS
+certificates on the first build, but no root or system BusyBox installation.
+The verified package is cached in the build directory. Keep the `dependencies/`
+folder beside the compiled executable when moving it. No download occurs at runtime.
+
+BusyBox is GPLv2 software, obtained directly from Debian rather than committed
+as a binary. The exact version and hashes are in `cmake/ProvisionBusyBox.cmake`.
+The extracted copyright notice is retained beside the binary. Corresponding
+source is available from https://packages.debian.org/source/trixie/busybox.
+If redistributing the binary, comply with its license, including source obligations.
+Build and run only from a trusted checkout; Bankai executes the build-local tools
+with root privileges.
 
 ```sh
-sudo apt install busybox-static
 cmake -S . -B build
 cmake --build build
 

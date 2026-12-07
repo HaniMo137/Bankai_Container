@@ -1,6 +1,7 @@
 #include "rootfs.hpp"
 #include <cstdio>
 #include <filesystem>
+#include <fcntl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -70,6 +71,17 @@ void createMinimalRootfs() {
         std::fprintf(stderr, "Default rootfs requires a real /tmp directory\n");
         _exit(1);
     }
+    // Open the build-local binary before hiding /tmp (the build may live there).
+    std::error_code pathError;
+    const auto executable = std::filesystem::read_symlink("/proc/self/exe", pathError);
+    if (pathError) {
+        std::fprintf(stderr, "Locate Bankai executable: %s\n", pathError.message().c_str());
+        _exit(1);
+    }
+    const auto busybox = executable.parent_path() / "dependencies/busybox";
+    const int busyboxFd = open(busybox.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (busyboxFd == -1)
+        fail("Open build-local BusyBox (rebuild Bankai)");
     if (mount("tmpfs", root.c_str(), "tmpfs", MS_NOSUID | MS_NODEV,
               "mode=0755,size=16m") == -1)
         fail("mount minimal rootfs");
@@ -83,9 +95,12 @@ void createMinimalRootfs() {
         }
     }
     // Static BusyBox supplies the shell and basic tools without host libraries.
-    std::filesystem::copy_file("/usr/bin/busybox", root / "bin/busybox", ec);
+    std::filesystem::copy_file("/proc/self/fd/" + std::to_string(busyboxFd),
+                               root / "bin/busybox", ec);
+    if (close(busyboxFd) == -1)
+        fail("close BusyBox");
     if (ec) {
-        std::fprintf(stderr, "Copy BusyBox: %s (install busybox-static)\n",
+        std::fprintf(stderr, "Copy build-local BusyBox: %s\n",
                      ec.message().c_str());
         _exit(1);
     }
