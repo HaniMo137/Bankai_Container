@@ -15,6 +15,7 @@ target_link_libraries(bankai PRIVATE namespaces cgroup_manager)
 target_include_directories(namespaces PUBLIC include)
 
 add_library(cgroup_manager STATIC src/cgroup_manager.cpp)
+target_sources(cgroup_manager PRIVATE src/cgroup_resources.cpp)
 target_include_directories(cgroup_manager PUBLIC include)
 
 add_executable(cgroup_lifecycle_test tests/cgroup_lifecycle_test.cpp)
@@ -64,3 +65,8 @@ if(BANKAI_ALPINE_ROOTFS)
     )
     set_tests_properties(alpine_rootfs_test PROPERTIES TIMEOUT 20)
 endif()
+
+add_executable(cgroup_resources_test tests/cgroup_resources_test.cpp)
+target_link_libraries(cgroup_resources_test PRIVATE cgroup_manager)
+add_test(NAME cgroup_resources_test COMMAND cgroup_resources_test)
+set_tests_properties(cgroup_resources_test PROPERTIES TIMEOUT 10)

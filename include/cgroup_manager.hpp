@@ -24,3 +24,6 @@ bool cleanupCgroup(Cgroup& group);
 bool isValidCgroupName(const std::string& name);
 bool validateCgroupParent(const std::string& parent);
 bool attachPid(const Cgroup& group, pid_t pid);
+bool enableResourceControllers(const std::string& parent);
+bool setMemoryLimit(const Cgroup& group, int memoryMB);
+bool setCpuLimit(const Cgroup& group, int cpuPercent);
