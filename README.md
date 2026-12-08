@@ -1,4 +1,7 @@
-# Bankai
+<h1 align="center">
+  <img src="assets/kon.png" alt="Kon pixel-art mascot" width="128"><br>
+  Bankai <sup>v0.1.0</sup>
+</h1>
 
 A small Linux container runtime built from scratch in C++17. We're learning what
 happens underneath containers, one syscall and suspicious error message at a time.
@@ -59,6 +62,10 @@ cmake --build build
 sudo ./build/bankai demo 64 25
 ```
 
+Check the compiled version without root: `./build/bankai --version`.
+The version follows semantic versioning and is defined in `CMakeLists.txt`.
+
+
 The required arguments are `<name> <memory-MiB> <cpu-percent>`, optionally followed
 by a rootfs directory. CPU percentage is 1 to 100 of one logical CPU. Memory
 is a positive integer in MiB. The launcher enables the CPU and memory controllers
@@ -110,6 +117,7 @@ From a trusted checkout, run this as your normal user:
 
 ```sh
 bash scripts/install_bankai.sh
+bankai --version
 sudo bankai demo 64 25
 # Optional external rootfs:
 sudo bankai demo 64 25 "$PWD/rootfs/alpine"

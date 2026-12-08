@@ -16,7 +16,13 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-def test_cli(binary):
+def test_cli(binary, expected_version=None):
+    if expected_version is not None:
+        result = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=5)
+        require(result.returncode == 0 and result.stdout.strip() == f"Bankai {expected_version}"
+                and not result.stderr, "Incorrect --version output")
+        print("PASS: CLI reports the configured version")
+
     # All of these must be rejected before touching cgroups or spawning children.
     for arguments, diagnostic in [
         ([], "Usage:"),
@@ -211,9 +217,10 @@ def main():
     parser.add_argument("binary")
     parser.add_argument("--integration", action="store_true")
     parser.add_argument("--rootfs")
+    parser.add_argument("--expected-version")
     args = parser.parse_args()
     binary = str(Path(args.binary).resolve())
-    test_cli(binary)
+    test_cli(binary, args.expected_version)
     if args.integration:
         require(os.geteuid() == 0, "Integration tests require root and writable cgroup v2")
         for rootfs in [None] + ([str(Path(args.rootfs).resolve())] if args.rootfs else []):
