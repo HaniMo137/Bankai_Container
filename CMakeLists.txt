@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(Bankai LANGUAGES CXX)
+project(Bankai VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,7 @@ add_custom_target(bankai_busybox DEPENDS "${BANKAI_BUSYBOX_DIR}/busybox")
 add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp src/namespace_identity.cpp)
 
 add_executable(bankai src/main.cpp)
+target_compile_definitions(bankai PRIVATE BANKAI_VERSION="${PROJECT_VERSION}")
 target_link_libraries(bankai PRIVATE namespaces cgroup_manager)
 add_dependencies(bankai bankai_busybox)
 
@@ -56,11 +57,11 @@ set(BANKAI_ALPINE_ROOTFS "" CACHE PATH "Path to an extracted Alpine rootfs for i
 add_test(
     NAME launcher_cli_test
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_launcher.py
-                    $<TARGET_FILE:bankai>
+                    $<TARGET_FILE:bankai> --expected-version "${PROJECT_VERSION}"
 )
 set_tests_properties(launcher_cli_test PROPERTIES TIMEOUT 30)
 
-set(BANKAI_LAUNCHER_TEST_ARGS --integration)
+set(BANKAI_LAUNCHER_TEST_ARGS --integration --expected-version "${PROJECT_VERSION}")
 if(BANKAI_ALPINE_ROOTFS)
     list(APPEND BANKAI_LAUNCHER_TEST_ARGS --rootfs "${BANKAI_ALPINE_ROOTFS}")
 endif()
