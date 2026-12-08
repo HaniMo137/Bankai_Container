@@ -104,6 +104,52 @@ echo $?  # Expected: 7
 test ! -d /sys/fs/cgroup/bankai_demo && echo "Cleanup passed"
 ```
 
+## Install as a host command
+
+From a trusted checkout, run this as your normal user:
+
+```sh
+bash scripts/install_bankai.sh
+sudo bankai demo 64 25
+# Optional external rootfs:
+sudo bankai demo 64 25 "$PWD/rootfs/alpine"
+```
+
+The script configures a Release build, compiles it (including the verified
+BusyBox download), runs the three unprivileged tests, and installs using sudo
+when needed. Install prerequisites yourself: a C++17 compiler (`c++`), CMake,
+Make, `dpkg-deb`, Python 3, Bash, standard Linux coreutils, and TLS certificates.
+It stops on any build, test, or installation failure.
+
+The executable lives at `/usr/local/libexec/bankai/bankai`, with BusyBox and its
+copyright notice in the adjacent `dependencies/` directory. A symlink at
+`/usr/local/bin/bankai` exposes the command. The installed files are independent
+of the checkout and build directory. Re-running the script updates the installation;
+stop running containers first. An unrelated existing `bin/bankai` is rejected.
+Ensure `/usr/local/bin` is in your PATH. Root is still required to launch containers.
+
+```sh
+# Full validation on a host with root, working namespaces and writable cgroup v2:
+bash scripts/install_bankai.sh --integration
+
+# Custom build directory, prefix, or parallelism:
+bash scripts/install_bankai.sh --build-dir /tmp/bankai-build --jobs 4 --prefix /opt/bankai
+```
+
+`--integration` runs all configured CTest tests and both real cgroup test modes
+before installation. Alpine tests are included if the build directory was already
+configured with `BANKAI_ALPINE_ROOTFS`; the installer uses the minimal rootfs by
+default and does not download Alpine. A custom prefix needs its `bin` directory
+in PATH (or invoke the command by its full path, including with sudo).
+
+To uninstall the default installation:
+
+```sh
+sudo rm -- /usr/local/bin/bankai
+sudo rm -- /usr/local/libexec/bankai/bankai /usr/local/libexec/bankai/dependencies/busybox /usr/local/libexec/bankai/dependencies/copyright
+sudo rmdir -- /usr/local/libexec/bankai/dependencies /usr/local/libexec/bankai
+```
+
 ## Tests
 
 Tests use Bash and Python 3 (standard library only).
