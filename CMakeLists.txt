@@ -19,7 +19,7 @@ add_custom_command(
 )
 add_custom_target(bankai_busybox DEPENDS "${BANKAI_BUSYBOX_DIR}/busybox")
 
-add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp)
+add_library(namespaces STATIC src/namespaces.cpp src/rootfs.cpp src/namespace_identity.cpp)
 
 add_executable(bankai src/main.cpp)
 target_link_libraries(bankai PRIVATE namespaces cgroup_manager)

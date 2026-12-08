@@ -15,6 +15,9 @@ test ! -e "$marker"
 test ! -e /snap
 test ! -e /home
 test -c /dev/null
+test "\$(id -u)" -eq 0
+test "\$(id -g)" -eq 0
+grep -q 'lo:' /proc/net/dev
 test -x /bin/busybox
 echo "All namespace tests passed"
 exit 0

@@ -56,7 +56,7 @@ execute_process(COMMAND "${binary}" --list RESULT_VARIABLE result OUTPUT_VARIABL
 if(NOT result STREQUAL "0")
     message(FATAL_ERROR "Downloaded BusyBox cannot run on this host")
 endif()
-foreach(applet sh hostname ps ls cat grep yes awk sleep head wc dd mkdir touch rm)
+foreach(applet sh hostname ps ls cat grep yes awk sleep head wc dd mkdir touch rm id ip readlink)
     if(NOT "\n${applets}" MATCHES "\n${applet}\n")
         message(FATAL_ERROR "BusyBox is missing applet: ${applet}")
     endif()

@@ -108,7 +108,7 @@ void createMinimalRootfs() {
         chmod((root / "tmp").c_str(), 01777) == -1)
         fail("chmod minimal rootfs");
     for (const char* applet : {"sh", "hostname", "ps", "ls", "cat", "grep", "yes",
-                               "awk", "sleep", "head", "wc", "dd", "mkdir", "touch", "rm"}) {
+                               "awk", "sleep", "head", "wc", "dd", "mkdir", "touch", "rm", "id", "ip", "readlink"}) {
         std::filesystem::create_symlink("busybox", root / "bin" / applet, ec);
         if (ec) {
             std::fprintf(stderr, "Create BusyBox applet: %s\n", ec.message().c_str());

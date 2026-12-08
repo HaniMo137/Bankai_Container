@@ -9,11 +9,14 @@
 
 #include "namespaces.hpp"
 #include "rootfs.hpp"
+#include "namespace_identity.hpp"
 #include <cstdio>
 #include <unistd.h>
 #include <sys/mount.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/socket.h>
+#include <cerrno>
 
 
 constexpr int STACK_SIZE = 1024 * 1024;
@@ -22,9 +25,15 @@ alignas(16) static char childStack[STACK_SIZE];
 // cloning the child process here. 
 
 pid_t createContainer(ContainerArgs& args) {
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, args.userSync) == -1) {
+        perror("user namespace socketpair");
+        return -1;
+    }
+
     int flags = CLONE_NEWPID
               | CLONE_NEWUTS
               | CLONE_NEWNS
+              | CLONE_NEWNET
               | SIGCHLD;
 
     pid_t pid = clone(
@@ -34,8 +43,12 @@ pid_t createContainer(ContainerArgs& args) {
         &args
     );
 
-    if (pid == -1)
+    if (pid == -1) {
         perror("clone");
+        closeUserSync(args);
+    }
+    close(args.userSync[1]);
+    args.userSync[1] = -1;
 
     return pid;
 }
@@ -45,10 +58,15 @@ int containerMain(void* arg) {
     auto* args = static_cast<ContainerArgs*>(arg);
 
     close(args->pipeWrite);
+    close(args->userSync[0]);
 
     char signal;
 
-    if (read(args->pipeRead, &signal, 1) != 1) {
+    ssize_t received;
+    do {
+        received = read(args->pipeRead, &signal, 1);
+    } while (received == -1 && errno == EINTR);
+    if (received != 1 || signal != '1') {
         close(args->pipeRead);
         return 1;
     }
@@ -57,6 +75,8 @@ int containerMain(void* arg) {
 
     configureHostname(args->hostname);
     configureMounts(args->rootfs);
+    configureLoopback();
+    enterUserNamespace(args->userSync[1]);
     executeShell("/bin/sh");
 
     return 1;
@@ -101,7 +121,7 @@ void executeShell(const char* shell) {
     char* env[] = {
         const_cast<char*>("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
         const_cast<char*>("TERM=xterm"),
-        const_cast<char*>("HOME=/root"),
+        const_cast<char*>("HOME=/tmp"),
         nullptr
     };
 

@@ -16,6 +16,9 @@ grep -q '^ID=alpine$' /etc/os-release
 test "\$(pwd)" = "/"
 test ! -e "$marker"
 test -c /dev/null
+test "\$(id -u)" -eq 0
+test "\$(id -g)" -eq 0
+grep -q 'lo:' /proc/net/dev
 echo "Alpine rootfs tests passed"
 exit 0
 EOF_INNER
