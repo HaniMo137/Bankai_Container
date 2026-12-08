@@ -22,7 +22,7 @@ bool Cgroup::created() const {
 }
 
 bool createCgroup(Cgroup& group, const std::string& parent, const std::string& name){
-    // Regect repeated calls
+    // Reject repeated calls
     if (group.created_){
         std::fprintf(stderr, "The Cgroup is already created :P \n");
         return false;
